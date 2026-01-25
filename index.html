@@ -4,11 +4,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Distribuidora Master</title>
+    <title>Distribuidora Master - Gestão Inteligente</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
       body {
         font-family: 'Inter', sans-serif;
@@ -18,7 +18,7 @@
       /* Estilos de Impressão Profissional */
       @media print {
         @page {
-          margin: 1cm;
+          margin: 0.5cm;
         }
         
         * {
@@ -27,8 +27,7 @@
           color-adjust: exact !important;
         }
         
-        /* Esconde tudo que não é o recibo */
-        .no-print, aside, nav, header, button, .toast-container, .sidebar-spacer {
+        .no-print, aside, nav, header, button, .toast-container {
           display: none !important;
         }
         
@@ -36,14 +35,7 @@
           background-color: white !important;
           margin: 0 !important;
           padding: 0 !important;
-          height: auto !important;
-          overflow: visible !important;
           width: 100% !important;
-        }
-        
-        main {
-          display: block !important;
-          position: static !important;
         }
         
         .printable-area {
@@ -52,36 +44,36 @@
           padding: 0 !important;
           margin: 0 !important;
           width: 100% !important;
-          max-width: 100% !important;
-          position: absolute;
-          top: 0;
-          left: 0;
-        }
-
-        /* Melhora a legibilidade na impressão */
-        h1, h2, h3, p, td, th {
-          color: black !important;
         }
 
         tr { page-break-inside: avoid; }
         .receipt-section { page-break-inside: avoid; }
       }
+
+      /* Custom Scrollbar */
+      ::-webkit-scrollbar { width: 6px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+      ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
-  <script type="importmap">
-{
-  "imports": {
-    "react/": "https://esm.sh/react@^19.2.3/",
-    "react": "https://esm.sh/react@^19.2.3",
-    "@google/genai": "https://esm.sh/@google/genai@^1.38.0",
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
-    "lucide-react": "https://esm.sh/lucide-react@^0.562.0",
-    "jspdf": "https://esm.sh/jspdf@^2.5.1",
-    "html2canvas": "https://esm.sh/html2canvas@^1.4.1"
-  }
-}
-</script>
-</head>
+    <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@^19.2.3",
+        "react/": "https://esm.sh/react@^19.2.3/",
+        "react-dom": "https://esm.sh/react-dom@^19.2.3",
+        "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+        "@google/genai": "https://esm.sh/@google/genai@^1.38.0",
+        "lucide-react": "https://esm.sh/lucide-react@^0.562.0",
+        "jspdf": "https://esm.sh/jspdf@^2.5.1",
+        "html2canvas": "https://esm.sh/html2canvas@^1.4.1"
+      }
+    }
+    </script>
+  </head>
   <body>
     <div id="root"></div>
+    <!-- Ponto de entrada essencial para evitar tela branca -->
+    <script type="module" src="index.tsx"></script>
   </body>
 </html>
