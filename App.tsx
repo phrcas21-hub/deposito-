@@ -57,6 +57,7 @@ import { geminiService } from './geminiService';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
+// --- Utilitários de Persistência ---
 const STORAGE_KEYS = {
   CUSTOMERS: 'dist_customers_v2',
   PRODUCTS: 'dist_products_v2',
@@ -77,6 +78,7 @@ const save = <T,>(key: string, data: T) => {
   localStorage.setItem(key, JSON.stringify(data));
 };
 
+// --- Componentes Compartilhados ---
 const Badge: React.FC<{ status: OrderStatus }> = ({ status }) => (
   <span className={`px-2 py-1 rounded-full text-xs font-semibold border ${STATUS_COLORS[status]}`}>
     {status}
@@ -117,13 +119,13 @@ const Toast: React.FC<{ message: string; onClose: () => void }> = ({ message, on
 const App: React.FC = () => {
   const receiptRef = useRef<HTMLDivElement>(null);
   
-  // Navigation
+  // Navegação
   const [view, setView] = useState<'dashboard' | 'customers' | 'products' | 'orders' | 'create-order' | 'order-detail' | 'settings' | 'inventory' | 'product-detail' | 'customer-detail' | 'finance'>('dashboard');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   
-  // States
+  // Estados Locais
   const [isEditingOrder, setIsEditingOrder] = useState(false);
   const [editingOrderItems, setEditingOrderItems] = useState<OrderItem[]>([]);
   const [editingOrderDiscount, setEditingOrderDiscount] = useState(0);
@@ -133,14 +135,14 @@ const App: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   
-  // Data
+  // Dados Principais
   const [customers, setCustomers] = useState<Customer[]>(() => load(STORAGE_KEYS.CUSTOMERS, []));
   const [products, setProducts] = useState<Product[]>(() => load(STORAGE_KEYS.PRODUCTS, []));
   const [orders, setOrders] = useState<Order[]>(() => load(STORAGE_KEYS.ORDERS, []));
   const [settings, setSettings] = useState<CompanySettings>(() => load(STORAGE_KEYS.SETTINGS, INITIAL_COMPANY_SETTINGS));
   const [tempSettings, setTempSettings] = useState<CompanySettings>(settings);
   
-  // Modals
+  // Modais
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [tempCustomer, setTempCustomer] = useState<Partial<Customer>>({});
@@ -148,19 +150,20 @@ const App: React.FC = () => {
   const [adjustmentQty, setAdjustmentQty] = useState<number>(0);
   const [adjustmentReason, setAdjustmentReason] = useState<string>('');
 
+  // Persistência automática
   useEffect(() => save(STORAGE_KEYS.CUSTOMERS, customers), [customers]);
   useEffect(() => save(STORAGE_KEYS.PRODUCTS, products), [products]);
   useEffect(() => save(STORAGE_KEYS.ORDERS, orders), [orders]);
   useEffect(() => save(STORAGE_KEYS.SETTINGS, settings), [settings]);
 
-  // Create Order States
+  // Criação de Pedido
   const [newOrderCustomer, setNewOrderCustomer] = useState<string>('');
   const [newOrderItems, setNewOrderItems] = useState<OrderItem[]>([]);
   const [newOrderNotes, setNewOrderNotes] = useState('');
   const [newOrderDiscount, setNewOrderDiscount] = useState(0);
   const [newOrderPayment, setNewOrderPayment] = useState<PaymentMethod | null>(null);
 
-  // Financial Intelligence
+  // --- Motor de Inteligência Financeira ---
   const financeData = useMemo(() => {
     const activeOrders = orders.filter(o => o.status !== OrderStatus.CANCELLED);
     const totalRevenue = activeOrders.reduce((acc, o) => acc + o.total, 0);
@@ -193,7 +196,7 @@ const App: React.FC = () => {
     return { totalRevenue, ticketMedio, activeOrdersCount: activeOrders.length, revenueByMethod, mostSold, mostProfitable };
   }, [orders]);
 
-  // Handlers
+  // --- Handlers de Ação ---
   const handleSaveCustomer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tempCustomer.name || !tempCustomer.phone) return;
@@ -210,7 +213,6 @@ const App: React.FC = () => {
     setToastMessage('Cliente cadastrado!');
   };
 
-  // Added missing handleSaveProduct function
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tempProduct.name || !tempProduct.price) return;
@@ -222,60 +224,18 @@ const App: React.FC = () => {
       price: tempProduct.price,
       unit: 'UN',
       stock: tempProduct.stock || 0,
-      movements: []
+      movements: [{
+        id: Math.random().toString(36).substr(2, 9),
+        type: 'IN',
+        quantity: tempProduct.stock || 0,
+        reason: 'Saldo Inicial',
+        date: new Date().toISOString()
+      }]
     };
     setProducts([...products, newProduct]);
     setTempProduct({});
     setIsProductModalOpen(false);
-    setToastMessage('Produto cadastrado!');
-  };
-
-  // Added missing handlePrintDirect function
-  const handlePrintDirect = () => {
-    window.print();
-  };
-
-  // Added missing handleDownloadPDF function
-  const handleDownloadPDF = async (order: Order) => {
-    if (!receiptRef.current) return;
-    
-    setToastMessage("Gerando PDF...");
-    try {
-      const canvas = await html2canvas(receiptRef.current, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-      });
-      
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-      
-      const imgProps = pdf.getImageProperties(imgData);
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-      
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-      pdf.save(`recibo_${order.orderNumber}.pdf`);
-      setToastMessage("PDF baixado com sucesso!");
-    } catch (error) {
-      console.error("PDF Error:", error);
-      setToastMessage("Erro ao gerar PDF.");
-    }
-  };
-
-  const handleStartEditCustomer = (customer: Customer) => {
-    setEditingCustomerData({ ...customer });
-    setIsEditingCustomer(true);
-  };
-
-  const handleSaveCustomerEdits = () => {
-    setCustomers(prev => prev.map(c => c.id === selectedCustomerId ? { ...c, ...editingCustomerData } as Customer : c));
-    setIsEditingCustomer(false);
-    setToastMessage("Dados do cliente atualizados!");
+    setToastMessage('Produto adicionado ao catálogo!');
   };
 
   const handleStockAdjustment = (type: 'IN' | 'OUT') => {
@@ -295,7 +255,7 @@ const App: React.FC = () => {
     }));
     setAdjustmentQty(0);
     setAdjustmentReason('');
-    setToastMessage(`Estoque atualizado!`);
+    setToastMessage(`Movimentação de estoque concluída!`);
   };
 
   const handleSaveOrder = () => {
@@ -317,7 +277,13 @@ const App: React.FC = () => {
     setProducts(prev => prev.map(p => {
       const soldItem = newOrderItems.find(i => i.productId === p.id);
       if (soldItem) {
-        const mov: StockMovement = { id: Math.random().toString(36).substr(2, 9), type: 'OUT', quantity: soldItem.quantity, reason: `Venda #${newOrder.orderNumber}`, date: new Date().toISOString() };
+        const mov: StockMovement = { 
+          id: Math.random().toString(36).substr(2, 9), 
+          type: 'OUT', 
+          quantity: soldItem.quantity, 
+          reason: `Venda #${newOrder.orderNumber}`, 
+          date: new Date().toISOString() 
+        };
         return { ...p, stock: p.stock - soldItem.quantity, movements: [mov, ...(p.movements || [])] };
       }
       return p;
@@ -327,17 +293,32 @@ const App: React.FC = () => {
     setNewOrderItems([]);
     setNewOrderCustomer('');
     setView('orders');
-    setToastMessage('Pedido registrado com sucesso!');
+    setToastMessage('Pedido registrado e estoque baixado!');
   };
 
-  const handleUpdateOrderStatus = (orderId: string, status: OrderStatus) => {
-    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status } : o));
-    setToastMessage(`Status alterado para: ${status}`);
+  const handlePrintDirect = () => window.print();
+
+  const handleDownloadPDF = async (order: Order) => {
+    if (!receiptRef.current) return;
+    setToastMessage("Preparando PDF...");
+    try {
+      const canvas = await html2canvas(receiptRef.current, { scale: 2, useCORS: true });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const imgProps = pdf.getImageProperties(imgData);
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`Recibo_${order.orderNumber}.pdf`);
+      setToastMessage("Download concluído!");
+    } catch (e) {
+      setToastMessage("Erro ao gerar PDF.");
+    }
   };
 
   const handleSaveSettings = () => {
     setSettings(tempSettings);
-    setToastMessage('Configurações da empresa salvas!');
+    setToastMessage('Ajustes da empresa salvos com sucesso!');
   };
 
   const filteredOrders = useMemo(() => {
@@ -348,6 +329,7 @@ const App: React.FC = () => {
     });
   }, [orders, customers, searchTerm]);
 
+  // Selecionados
   const selectedOrder = orders.find(o => o.id === selectedOrderId);
   const selectedOrderCustomer = customers.find(c => c.id === selectedOrder?.customerId);
   const currentCustomer = customers.find(c => c.id === selectedCustomerId);
@@ -357,12 +339,13 @@ const App: React.FC = () => {
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 text-slate-900">
       {toastMessage && <Toast message={toastMessage} onClose={() => setToastMessage(null)} />}
 
+      {/* Menu Lateral */}
       <aside className="no-print w-full md:w-64 bg-slate-900 text-white flex-shrink-0 flex flex-col h-screen sticky top-0 border-r border-slate-800">
         <div className="p-8 border-b border-slate-800 flex items-center gap-3">
-          <div className="bg-emerald-500 p-2 rounded-lg"><ShoppingCart size={20} className="text-white" /></div>
+          <div className="bg-emerald-500 p-2 rounded-lg shadow-lg shadow-emerald-500/20"><ShoppingCart size={20} className="text-white" /></div>
           <h1 className="text-xl font-black tracking-tighter">DistribuMaster</h1>
         </div>
-        <nav className="p-4 space-y-1 flex-1 overflow-y-auto scrollbar-thin">
+        <nav className="p-4 space-y-1 flex-1 overflow-y-auto">
           <button onClick={() => setView('dashboard')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'dashboard' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><LayoutDashboard size={20} /> Painel</button>
           <button onClick={() => setView('finance')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'finance' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><DollarSign size={20} /> Financeiro</button>
           <button onClick={() => setView('orders')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${['orders', 'order-detail'].includes(view) ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Receipt size={20} /> Pedidos & Recibos</button>
@@ -377,22 +360,23 @@ const App: React.FC = () => {
 
       <main className="flex-1 overflow-y-auto relative p-6 md:p-10">
         
+        {/* Painel Geral */}
         {view === 'dashboard' && (
           <div className="space-y-8 animate-in fade-in duration-500">
             <header className="flex justify-between items-center">
-              <div><h2 className="text-3xl font-black tracking-tight">Painel Executivo</h2><p className="text-slate-500">Resumo da operação hoje</p></div>
+              <div><h2 className="text-3xl font-black tracking-tight">Painel Executivo</h2><p className="text-slate-500">Dados consolidados da sua distribuidora</p></div>
               <button onClick={() => setView('create-order')} className="bg-slate-900 text-white px-8 py-3 rounded-2xl flex items-center gap-2 font-bold shadow-2xl hover:bg-black transition-all active:scale-95"><Plus size={20} /> Novo Pedido</button>
             </header>
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Faturamento Total</p><h3 className="text-2xl font-black">R$ {financeData.totalRevenue.toFixed(2)}</h3></div>
-              <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Pedidos Realizados</p><h3 className="text-2xl font-black">{financeData.activeOrdersCount}</h3></div>
+              <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Receita Total</p><h3 className="text-2xl font-black">R$ {financeData.totalRevenue.toFixed(2)}</h3></div>
+              <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Pedidos</p><h3 className="text-2xl font-black">{financeData.activeOrdersCount}</h3></div>
               <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Ticket Médio</p><h3 className="text-2xl font-black text-indigo-600">R$ {financeData.ticketMedio.toFixed(2)}</h3></div>
-              <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Total de Clientes</p><h3 className="text-2xl font-black">{customers.length}</h3></div>
+              <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-1">Clientes</p><h3 className="text-2xl font-black">{customers.length}</h3></div>
             </div>
 
             <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-              <div className="p-6 border-b border-slate-50 flex justify-between items-center"><h3 className="font-bold">Últimas Atividades</h3><button onClick={() => setView('orders')} className="text-xs font-bold text-emerald-600">Ver Histórico</button></div>
+              <div className="p-6 border-b border-slate-50 flex justify-between items-center"><h3 className="font-bold text-slate-800">Pedidos Recentes</h3><button onClick={() => setView('orders')} className="text-xs font-bold text-emerald-600 hover:underline">Ver Todos</button></div>
               <div className="divide-y divide-slate-50">{orders.slice(0, 5).map(order => (
                 <div key={order.id} className="p-4 flex justify-between items-center hover:bg-slate-50 cursor-pointer transition-colors" onClick={() => {setSelectedOrderId(order.id); setView('order-detail');}}>
                   <div className="flex items-center gap-4"><div className="bg-slate-100 p-2 rounded-xl text-slate-400"><Receipt size={18} /></div><div><p className="font-bold text-sm">#{order.orderNumber} - {customers.find(c => c.id === order.customerId)?.name}</p><p className="text-[10px] text-slate-400">{new Date(order.createdAt).toLocaleString()}</p></div></div>
@@ -403,64 +387,34 @@ const App: React.FC = () => {
           </div>
         )}
 
+        {/* Financeiro */}
         {view === 'finance' && (
           <div className="space-y-8 animate-in fade-in duration-500">
-            <header>
-              <h2 className="text-3xl font-black tracking-tight">Inteligência Financeira</h2>
-              <p className="text-slate-500">Analise a lucratividade e o giro de estoque</p>
-            </header>
-
+            <header><h2 className="text-3xl font-black tracking-tight">Inteligência Financeira</h2><p className="text-slate-500">Produtos que mais giram e geram receita</p></header>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               <section className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm">
-                <div className="flex items-center gap-2 mb-8"><div className="bg-amber-100 p-2 rounded-xl text-amber-600"><Award size={20} /></div><h3 className="text-lg font-bold">Top 5 - Mais Vendidos (Volume)</h3></div>
+                <div className="flex items-center gap-2 mb-8"><div className="bg-amber-100 p-2 rounded-xl text-amber-600"><Award size={20} /></div><h3 className="text-lg font-bold">Mais Vendidos (Volume)</h3></div>
                 <div className="space-y-6">{financeData.mostSold.map((item, idx) => (
                   <div key={item.id} className="space-y-2">
                     <div className="flex justify-between items-end"><p className="text-sm font-bold text-slate-700">{idx + 1}. {item.name}</p><p className="text-xs font-black text-slate-400">{item.quantity} un</p></div>
-                    <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-amber-500 rounded-full" style={{ width: `${(item.quantity / (financeData.mostSold[0]?.quantity || 1)) * 100}%` }}></div></div>
+                    <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-amber-500 rounded-full transition-all duration-500" style={{ width: `${(item.quantity / (financeData.mostSold[0]?.quantity || 1)) * 100}%` }}></div></div>
                   </div>
                 ))}</div>
               </section>
-
               <section className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm">
-                <div className="flex items-center gap-2 mb-8"><div className="bg-emerald-100 p-2 rounded-xl text-emerald-600"><TrendingUp size={20} /></div><h3 className="text-lg font-bold">Top 5 - Mais Lucrativos (Receita)</h3></div>
+                <div className="flex items-center gap-2 mb-8"><div className="bg-emerald-100 p-2 rounded-xl text-emerald-600"><TrendingUp size={20} /></div><h3 className="text-lg font-bold">Mais Lucrativos (Valor)</h3></div>
                 <div className="space-y-6">{financeData.mostProfitable.map((item, idx) => (
                   <div key={item.id} className="space-y-2">
-                    <div className="flex justify-between items-end"><p className="text-sm font-bold text-slate-700">{idx + 1}. {item.name}</p><p className="text-xs font-black text-emerald-600 font-mono">R$ {item.revenue.toFixed(2)}</p></div>
-                    <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(item.revenue / (financeData.mostProfitable[0]?.revenue || 1)) * 100}%` }}></div></div>
+                    <div className="flex justify-between items-end"><p className="text-sm font-bold text-slate-700">{idx + 1}. {item.name}</p><p className="text-xs font-black text-emerald-600">R$ {item.revenue.toFixed(2)}</p></div>
+                    <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-emerald-500 rounded-full transition-all duration-500" style={{ width: `${(item.revenue / (financeData.mostProfitable[0]?.revenue || 1)) * 100}%` }}></div></div>
                   </div>
                 ))}</div>
               </section>
             </div>
-
-            <section className="bg-slate-900 text-white p-10 rounded-[2.5rem] shadow-2xl relative overflow-hidden">
-               <div className="relative z-10 grid grid-cols-1 md:grid-cols-4 gap-8">
-                  <div><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-2">Total em PIX</p><h4 className="text-3xl font-black text-indigo-400">R$ {financeData.revenueByMethod[PaymentMethod.PIX].toFixed(2)}</h4></div>
-                  <div><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-2">Total Dinheiro</p><h4 className="text-3xl font-black text-emerald-400">R$ {financeData.revenueByMethod[PaymentMethod.CASH].toFixed(2)}</h4></div>
-                  <div><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-2">Total Crédito</p><h4 className="text-3xl font-black text-blue-400">R$ {financeData.revenueByMethod[PaymentMethod.CREDIT].toFixed(2)}</h4></div>
-                  <div><p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-2">Total Débito</p><h4 className="text-3xl font-black text-slate-300">R$ {financeData.revenueByMethod[PaymentMethod.DEBIT].toFixed(2)}</h4></div>
-               </div>
-               <DollarSign size={200} className="absolute -bottom-10 -right-10 text-white/5 pointer-events-none" />
-            </section>
           </div>
         )}
 
-        {view === 'settings' && (
-          <div className="max-w-2xl mx-auto space-y-8 animate-in slide-in-from-bottom-4">
-            <header className="flex justify-between items-center">
-              <div><h2 className="text-3xl font-black tracking-tight">Configurações</h2><p className="text-slate-500">Identidade visual da empresa nos recibos</p></div>
-              <button onClick={handleSaveSettings} className="bg-emerald-600 text-white px-8 py-3 rounded-2xl flex items-center gap-2 font-bold shadow-xl hover:bg-emerald-700 transition-all active:scale-95"><Save size={20} /> Salvar Ajustes</button>
-            </header>
-            <div className="bg-white p-10 rounded-3xl border border-slate-100 shadow-sm space-y-6">
-              <div className="space-y-4">
-                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Razão Social / Nome da Empresa</label><input type="text" value={tempSettings.name} onChange={e => setTempSettings({...tempSettings, name: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold transition-all" /></div>
-                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">CNPJ ou CPF</label><input type="text" value={tempSettings.document} onChange={e => setTempSettings({...tempSettings, document: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-mono transition-all" /></div>
-                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">WhatsApp de Contato</label><input type="text" value={tempSettings.phone} onChange={e => setTempSettings({...tempSettings, phone: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold transition-all" /></div>
-                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Endereço da Matriz / Depósito</label><textarea rows={3} value={tempSettings.address} onChange={e => setTempSettings({...tempSettings, address: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-medium resize-none transition-all" /></div>
-              </div>
-            </div>
-          </div>
-        )}
-
+        {/* Pedidos e Recibos */}
         {view === 'orders' && (
           <div className="space-y-6 animate-in fade-in duration-300">
              <header className="flex justify-between items-center">
@@ -469,14 +423,15 @@ const App: React.FC = () => {
             </header>
             <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
                <table className="w-full text-left">
-                  <thead className="bg-slate-50 border-b border-slate-100"><tr className="text-[10px] uppercase font-black text-slate-400 tracking-widest"><th className="p-5">Cód</th><th className="p-5">Cliente</th><th className="p-5">Faturamento</th><th className="p-5 text-center">Status</th><th className="p-5 text-right">Ação</th></tr></thead>
+                  <thead className="bg-slate-50 border-b border-slate-100"><tr className="text-[10px] uppercase font-black text-slate-400 tracking-widest"><th className="p-5">Cód</th><th className="p-5">Cliente</th><th className="p-5">Valor</th><th className="p-5 text-center">Meio</th><th className="p-5">Status</th><th className="p-5 text-right">Ação</th></tr></thead>
                   <tbody className="divide-y divide-slate-50">{filteredOrders.map(order => (
                     <tr key={order.id} className="hover:bg-slate-50 transition-colors">
                       <td className="p-5 font-black text-emerald-600">#{order.orderNumber}</td>
                       <td className="p-5 font-bold">{customers.find(c => c.id === order.customerId)?.name}</td>
                       <td className="p-5 font-black font-mono">R$ {order.total.toFixed(2)}</td>
-                      <td className="p-5 text-center"><Badge status={order.status} /></td>
-                      <td className="p-5 text-right"><button onClick={() => {setSelectedOrderId(order.id); setView('order-detail');}} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 ml-auto hover:bg-black active:scale-95"><Receipt size={14} /> Emitir Recibo</button></td>
+                      <td className="p-5 text-center"><span className="text-[9px] font-black bg-slate-200 px-2 py-1 rounded uppercase">{order.paymentMethod}</span></td>
+                      <td className="p-5"><Badge status={order.status} /></td>
+                      <td className="p-5 text-right"><button onClick={() => {setSelectedOrderId(order.id); setView('order-detail');}} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 ml-auto hover:bg-black active:scale-95"><Receipt size={14} /> Detalhes / Recibo</button></td>
                     </tr>
                   ))}</tbody>
                </table>
@@ -484,76 +439,240 @@ const App: React.FC = () => {
           </div>
         )}
 
+        {/* Detalhe do Pedido / Recibo Profissional */}
         {view === 'order-detail' && selectedOrder && (
           <div className="max-w-4xl mx-auto space-y-8 animate-in zoom-in-95 duration-300">
             <header className="flex justify-between items-center no-print flex-wrap gap-4">
                <button onClick={() => setView('orders')} className="p-2 hover:bg-white rounded-full transition-colors flex items-center gap-2 font-bold"><ArrowLeft /> Voltar</button>
                <div className="flex gap-2">
-                 <button onClick={handlePrintDirect} className="bg-slate-900 text-white px-6 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl hover:bg-black transition-all active:scale-95"><Printer size={18} /> Imprimir Agora</button>
-                 <button onClick={() => handleDownloadPDF(selectedOrder)} className="bg-white border border-slate-200 px-6 py-3 rounded-2xl font-bold flex items-center gap-2 hover:bg-slate-50 transition-all active:scale-95"><FileDown size={18} /> Baixar PDF</button>
+                 <button onClick={handlePrintDirect} className="bg-slate-900 text-white px-6 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl hover:bg-black active:scale-95"><Printer size={18} /> Imprimir</button>
+                 <button onClick={() => handleDownloadPDF(selectedOrder)} className="bg-white border border-slate-200 px-6 py-3 rounded-2xl font-bold flex items-center gap-2 hover:bg-slate-50 active:scale-95"><FileDown size={18} /> PDF</button>
                </div>
             </header>
-
             <div className="bg-white p-12 shadow-2xl rounded-[3rem] border border-slate-100 printable-area">
                <div ref={receiptRef}>
                   <div className="flex justify-between items-start border-b-2 border-slate-900 pb-8 mb-10">
-                    <div><h1 className="text-3xl font-black uppercase tracking-tighter">{settings.name}</h1><p className="text-sm text-slate-500 mt-1 max-w-sm leading-relaxed">{settings.address}</p><p className="text-sm font-bold mt-2">Fone: {settings.phone} | {settings.document}</p></div>
-                    <div className="text-right"><div className="bg-slate-900 text-white p-3 rounded-2xl inline-block mb-3"><p className="text-[10px] font-black uppercase tracking-widest opacity-60">Recibo de Venda</p><p className="text-2xl font-black">Nº {selectedOrder.orderNumber}</p></div><p className="text-xs text-slate-400 uppercase font-bold">{new Date(selectedOrder.createdAt).toLocaleDateString()} às {new Date(selectedOrder.createdAt).toLocaleTimeString()}</p></div>
+                    <div><h1 className="text-3xl font-black uppercase tracking-tighter">{settings.name}</h1><p className="text-sm text-slate-500 mt-1 max-w-sm">{settings.address}</p><p className="text-sm font-bold mt-2">Fone: {settings.phone} | {settings.document}</p></div>
+                    <div className="text-right"><div className="bg-slate-900 text-white p-3 rounded-2xl inline-block mb-3"><p className="text-[10px] font-black uppercase tracking-widest opacity-60">Recibo de Venda</p><p className="text-2xl font-black">Nº {selectedOrder.orderNumber}</p></div><p className="text-xs text-slate-400 font-bold">{new Date(selectedOrder.createdAt).toLocaleString('pt-BR')}</p></div>
                   </div>
-
                   <div className="grid grid-cols-2 gap-10 mb-10">
-                    <div className="bg-slate-50 p-6 rounded-3xl border border-slate-100"><p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Destinatário</p><p className="text-lg font-black">{selectedOrderCustomer?.name}</p><p className="text-sm text-slate-500 mt-1">{selectedOrderCustomer?.address || 'Sem endereço cadastrado'}</p><p className="text-sm font-bold mt-2">{selectedOrderCustomer?.phone}</p></div>
-                    <div className="bg-slate-50 p-6 rounded-3xl border border-slate-100"><p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Condição de Pagamento</p><p className="text-2xl font-black text-emerald-600 uppercase">{selectedOrder.paymentMethod}</p><div className="mt-3 text-xs text-slate-400 font-medium leading-relaxed italic">{selectedOrder.notes || 'Nenhuma observação adicional registrada para este recibo.'}</div></div>
+                    <div className="bg-slate-50 p-6 rounded-3xl border border-slate-100"><p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Destinatário</p><p className="text-lg font-black">{selectedOrderCustomer?.name}</p><p className="text-sm text-slate-500">{selectedOrderCustomer?.address || 'Sem endereço'}</p></div>
+                    <div className="bg-slate-50 p-6 rounded-3xl border border-slate-100"><p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Pagamento</p><p className="text-2xl font-black text-emerald-600">{selectedOrder.paymentMethod}</p><p className="mt-2 text-xs italic text-slate-400">{selectedOrder.notes || 'Sem observações.'}</p></div>
                   </div>
-
                   <table className="w-full text-left mb-10">
-                    <thead className="border-b-2 border-slate-900"><tr className="text-[10px] font-black uppercase text-slate-400 tracking-widest"><th className="py-4">Produto / Descrição</th><th className="py-4 text-center">Qtd</th><th className="py-4 text-right">Unitário</th><th className="py-4 text-right">Subtotal</th></tr></thead>
-                    <tbody className="divide-y divide-slate-100">{selectedOrder.items.map((item, idx) => (<tr key={idx} className="text-sm font-medium"><td className="py-5 font-bold text-slate-800">{item.name}</td><td className="py-5 text-center">{item.quantity}</td><td className="py-5 text-right font-mono text-slate-500">R$ {item.price.toFixed(2)}</td><td className="py-5 text-right font-black">R$ {item.total.toFixed(2)}</td></tr>))}</tbody>
+                    <thead className="border-b-2 border-slate-900 font-black text-[10px] uppercase text-slate-400 tracking-widest"><tr><th className="py-4">Produto</th><th className="py-4 text-center">Qtd</th><th className="py-4 text-right">Unitário</th><th className="py-4 text-right">Total</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">{selectedOrder.items.map((item, i) => (<tr key={i} className="text-sm font-medium"><td className="py-5 font-bold">{item.name}</td><td className="py-5 text-center">{item.quantity}</td><td className="py-5 text-right font-mono text-slate-500">R$ {item.price.toFixed(2)}</td><td className="py-5 text-right font-black">R$ {item.total.toFixed(2)}</td></tr>))}</tbody>
                   </table>
+                  <div className="flex justify-end mb-16"><div className="w-80 space-y-3"><div className="flex justify-between text-slate-400 font-bold"><span>Subtotal</span><span className="font-mono">R$ {selectedOrder.subtotal.toFixed(2)}</span></div><div className="flex justify-between text-rose-500 font-bold"><span>Descontos</span><span className="font-mono">-R$ {selectedOrder.discount.toFixed(2)}</span></div><div className="flex justify-between pt-4 border-t border-slate-900"><span className="text-2xl font-black">TOTAL</span><span className="text-3xl font-black text-emerald-600 font-mono tracking-tighter">R$ {selectedOrder.total.toFixed(2)}</span></div></div></div>
+                  <div className="border-t-2 border-dashed border-slate-200 pt-10 text-center"><div className="flex justify-around mb-12"><div className="w-64 border-t border-slate-300 pt-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Assinatura Recebedor</div><div className="w-64 border-t border-slate-300 pt-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Assinatura Distribuidora</div></div><p className="text-[9px] font-black text-slate-300 uppercase tracking-widest">Este documento é um comprovante de entrega para controle interno</p></div>
+               </div>
+            </div>
+          </div>
+        )}
 
-                  <div className="flex justify-end mb-16">
-                     <div className="w-80 space-y-4">
-                        <div className="flex justify-between border-b border-slate-50 pb-3 text-slate-500 font-bold"><span>Total dos Itens</span><span className="font-mono">R$ {selectedOrder.subtotal.toFixed(2)}</span></div>
-                        <div className="flex justify-between border-b border-slate-50 pb-3 text-rose-500 font-bold"><span>Descontos (-)</span><span className="font-mono">R$ {selectedOrder.discount.toFixed(2)}</span></div>
-                        <div className="flex justify-between pt-4"><span className="text-2xl font-black">TOTAL LÍQUIDO</span><span className="text-3xl font-black text-emerald-600 font-mono tracking-tighter">R$ {selectedOrder.total.toFixed(2)}</span></div>
-                     </div>
+        {/* Clientes */}
+        {view === 'customers' && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <header className="flex justify-between items-center">
+              <div><h2 className="text-3xl font-black tracking-tight">Base de Clientes</h2><p className="text-slate-500">Gestão de parceiros comerciais</p></div>
+              <button onClick={() => setIsCustomerModalOpen(true)} className="bg-emerald-600 text-white px-6 py-3 rounded-2xl flex items-center gap-2 font-bold shadow-xl shadow-emerald-600/20 active:scale-95 transition-all"><Plus size={20} /> Novo Cliente</button>
+            </header>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">{customers.map(c => (
+              <div key={c.id} onClick={() => {setSelectedCustomerId(c.id); setView('customer-detail');}} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition-all cursor-pointer group">
+                <div className="flex justify-between items-start mb-4"><div className="bg-emerald-50 p-2 rounded-xl text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><User size={24} /></div><ChevronRight size={18} className="text-slate-300" /></div>
+                <h3 className="font-bold text-slate-800 text-lg mb-1">{c.name}</h3><p className="text-sm text-slate-400 font-medium mb-3">{c.phone}</p><div className="pt-3 border-t border-slate-50 text-xs text-slate-400 truncate">{c.address || 'Sem endereço'}</div>
+              </div>
+            ))}</div>
+            {customers.length === 0 && <div className="text-center py-20 bg-white rounded-3xl border border-dashed border-slate-200"><p className="text-slate-400 font-medium italic">Nenhum cliente cadastrado.</p></div>}
+          </div>
+        )}
+
+        {/* Detalhe do Cliente */}
+        {view === 'customer-detail' && currentCustomer && (
+          <div className="space-y-8 animate-in slide-in-from-right-4 duration-300">
+            <header className="flex items-center gap-4"><button onClick={() => setView('customers')} className="p-2 hover:bg-white rounded-full transition-colors"><ArrowLeft /></button><div><h2 className="text-3xl font-black tracking-tight">{currentCustomer.name}</h2><p className="text-slate-500">Ficha cadastral completa</p></div></header>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-1 bg-white p-8 rounded-3xl border border-slate-100 shadow-sm space-y-6">
+                <div><label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Telefone / WhatsApp</label><p className="text-lg font-bold">{currentCustomer.phone}</p></div>
+                <div><label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Documento (CPF/CNPJ)</label><p className="text-lg font-bold">{currentCustomer.document || 'Não informado'}</p></div>
+                <div><label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Endereço de Entrega</label><p className="font-medium text-slate-600 leading-relaxed">{currentCustomer.address || 'Não informado'}</p></div>
+              </div>
+              <div className="lg:col-span-2 bg-white p-8 rounded-3xl border border-slate-100 shadow-sm"><h3 className="font-bold text-lg mb-6 flex items-center gap-2"><History size={20} className="text-emerald-600" /> Histórico de Compras</h3>
+                <div className="space-y-4">{orders.filter(o => o.customerId === currentCustomer.id).slice(0, 10).map(order => (
+                  <div key={order.id} className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl hover:bg-slate-100 transition-colors cursor-pointer" onClick={() => {setSelectedOrderId(order.id); setView('order-detail');}}>
+                    <div className="flex items-center gap-3"><div className="font-black text-emerald-600">#{order.orderNumber}</div><div className="text-xs text-slate-400 font-bold">{new Date(order.createdAt).toLocaleDateString()}</div></div>
+                    <div className="text-right font-black">R$ {order.total.toFixed(2)}</div>
                   </div>
+                ))}</div>
+                {orders.filter(o => o.customerId === currentCustomer.id).length === 0 && <p className="text-center py-10 text-slate-400 italic">Cliente ainda não realizou pedidos.</p>}
+              </div>
+            </div>
+          </div>
+        )}
 
-                  <div className="border-t-2 border-dashed border-slate-200 pt-10 text-center">
-                     <div className="flex justify-around mb-12">
-                        <div className="w-64 border-t border-slate-300 pt-4"><p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Assinatura do Recebedor</p></div>
-                        <div className="w-64 border-t border-slate-300 pt-4"><p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Carimbo / Assinatura Empresa</p></div>
-                     </div>
-                     <p className="text-[9px] font-black text-slate-300 uppercase tracking-[0.3em]">Este documento é um comprovante de entrega para controle interno • Não possui valor fiscal</p>
+        {/* Catálogo de Produtos */}
+        {view === 'products' && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <header className="flex justify-between items-center">
+              <div><h2 className="text-3xl font-black tracking-tight">Catálogo de Vendas</h2><p className="text-slate-500">Tabela de preços e produtos ativos</p></div>
+              <button onClick={() => setIsProductModalOpen(true)} className="bg-emerald-600 text-white px-6 py-3 rounded-2xl flex items-center gap-2 font-bold shadow-xl shadow-emerald-600/20 active:scale-95 transition-all"><Plus size={20} /> Novo SKU</button>
+            </header>
+            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">{products.map(p => (
+              <div key={p.id} onClick={() => {setSelectedProductId(p.id); setView('product-detail');}} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition-all cursor-pointer group">
+                <div className="flex justify-between items-start mb-4"><div className="bg-slate-100 p-2 rounded-xl text-slate-400 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><Package size={22} /></div><div className="text-right"><p className="text-[10px] font-black uppercase text-slate-400 mb-1">Preço</p><p className="font-black text-lg text-emerald-600 font-mono">R$ {p.price.toFixed(2)}</p></div></div>
+                <h3 className="font-bold text-slate-800 mb-1 group-hover:text-emerald-600 transition-colors">{p.name}</h3><p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{p.sku}</p>
+              </div>
+            ))}</div>
+            {products.length === 0 && <div className="text-center py-20 bg-white rounded-3xl border border-dashed border-slate-200"><p className="text-slate-400 font-medium italic">Catálogo vazio.</p></div>}
+          </div>
+        )}
+
+        {/* Estoque */}
+        {view === 'inventory' && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <header><h2 className="text-3xl font-black tracking-tight">Gestão de Estoque</h2><p className="text-slate-500">Controle de entradas e saídas físicas</p></header>
+            <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden">
+               <table className="w-full text-left">
+                  <thead className="bg-slate-50 border-b border-slate-100"><tr className="text-[10px] uppercase font-black text-slate-400 tracking-widest"><th className="p-6">Código / SKU</th><th className="p-6">Produto</th><th className="p-6">Saldo Atual</th><th className="p-6 text-right">Ação</th></tr></thead>
+                  <tbody className="divide-y divide-slate-50">{products.map(p => (
+                    <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="p-6 font-mono text-xs font-bold text-slate-400">{p.sku}</td>
+                      <td className="p-6 font-black text-slate-800">{p.name}</td>
+                      <td className="p-6"><span className={`px-4 py-1.5 rounded-full font-black text-sm ${p.stock <= 10 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>{p.stock} <span className="text-[10px] opacity-60 ml-1">{p.unit}</span></span></td>
+                      <td className="p-6 text-right"><button onClick={() => {setSelectedProductId(p.id); setView('product-detail');}} className="text-xs font-black text-emerald-600 hover:bg-emerald-50 px-4 py-2 rounded-xl transition-all flex items-center gap-2 ml-auto"><TrendingUp size={14} /> Reabastecer / Ajustar</button></td>
+                    </tr>
+                  ))}</tbody>
+               </table>
+            </div>
+          </div>
+        )}
+
+        {/* Detalhe do Produto e Ajuste de Estoque */}
+        {view === 'product-detail' && selectedProduct && (
+          <div className="space-y-8 animate-in slide-in-from-right-4 duration-300">
+            <header className="flex items-center gap-4"><button onClick={() => setView('products')} className="p-2 hover:bg-white rounded-full transition-colors"><ArrowLeft /></button><div><h2 className="text-3xl font-black tracking-tight">{selectedProduct.name}</h2><p className="text-slate-500">Detalhes técnicos e movimentações</p></div></header>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 space-y-8">
+                <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm grid grid-cols-3 gap-6">
+                   <div className="text-center p-4 bg-slate-50 rounded-2xl"><p className="text-[10px] font-black uppercase text-slate-400 mb-2">Saldo em Estoque</p><h4 className="text-3xl font-black">{selectedProduct.stock}</h4></div>
+                   <div className="text-center p-4 bg-emerald-50 rounded-2xl"><p className="text-[10px] font-black uppercase text-emerald-400 mb-2">Preço de Venda</p><h4 className="text-3xl font-black text-emerald-600 font-mono">R${selectedProduct.price.toFixed(2)}</h4></div>
+                   <div className="text-center p-4 bg-indigo-50 rounded-2xl"><p className="text-[10px] font-black uppercase text-indigo-400 mb-2">Entradas Totais</p><h4 className="text-3xl font-black text-indigo-700">{selectedProduct.movements?.filter(m => m.type === 'IN').reduce((acc, m) => acc + m.quantity, 0) || 0}</h4></div>
+                </div>
+                <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm"><h3 className="font-bold text-lg mb-6 flex items-center gap-2"><History size={20} className="text-slate-400" /> Histórico Logístico</h3>
+                  <div className="space-y-3">{selectedProduct.movements?.map(m => (
+                    <div key={m.id} className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                      <div className="flex items-center gap-3"><div className={`p-2 rounded-xl ${m.type === 'IN' ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'}`}>{m.type === 'IN' ? <ArrowUpRight size={18}/> : <ArrowDownRight size={18}/>}</div><div><p className="font-bold text-xs">{m.reason}</p><p className="text-[10px] text-slate-400">{new Date(m.date).toLocaleString()}</p></div></div>
+                      <div className={`font-black ${m.type === 'IN' ? 'text-emerald-600' : 'text-rose-600'}`}>{m.type === 'IN' ? '+' : '-'}{m.quantity}</div>
+                    </div>
+                  ))}</div>
+                </div>
+              </div>
+              <div className="bg-slate-900 text-white p-8 rounded-[2.5rem] shadow-2xl space-y-6">
+                <h3 className="font-black flex items-center gap-2 text-emerald-400 uppercase tracking-widest text-sm">Movimentação Manual</h3>
+                <div><label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 block">Quantidade</label><input type="number" value={adjustmentQty || ''} onChange={e => setAdjustmentQty(Number(e.target.value))} className="w-full bg-slate-800 border-none rounded-2xl p-4 text-white font-black text-3xl outline-none focus:ring-2 focus:ring-emerald-500" placeholder="0" /></div>
+                <div><label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 block">Motivo do Ajuste</label><input type="text" value={adjustmentReason} onChange={e => setAdjustmentReason(e.target.value)} className="w-full bg-slate-800 border-none rounded-2xl p-4 text-white outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Ex: Inventário, Quebra..." /></div>
+                <div className="grid grid-cols-2 gap-4 pt-4">
+                  <button onClick={() => handleStockAdjustment('IN')} className="bg-emerald-600 hover:bg-emerald-500 py-4 rounded-2xl font-bold flex flex-col items-center shadow-lg active:scale-95 transition-all"><ArrowUpRight size={20}/> Entrada</button>
+                  <button onClick={() => handleStockAdjustment('OUT')} className="bg-rose-600 hover:bg-rose-500 py-4 rounded-2xl font-bold flex flex-col items-center shadow-lg active:scale-95 transition-all"><ArrowDownRight size={20}/> Saída</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Configurações */}
+        {view === 'settings' && (
+          <div className="max-w-2xl mx-auto space-y-8 animate-in slide-in-from-bottom-4">
+            <header className="flex justify-between items-center">
+              <div><h2 className="text-3xl font-black tracking-tight">Configurações</h2><p className="text-slate-500">Identidade visual da empresa nos recibos</p></div>
+              <button onClick={handleSaveSettings} className="bg-emerald-600 text-white px-8 py-3 rounded-2xl flex items-center gap-2 font-bold shadow-xl hover:bg-emerald-700 transition-all active:scale-95"><Save size={20} /> Salvar Ajustes</button>
+            </header>
+            <div className="bg-white p-10 rounded-3xl border border-slate-100 shadow-sm space-y-6">
+              <div className="space-y-4">
+                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Razão Social / Nome Fantasia</label><input type="text" value={tempSettings.name} onChange={e => setTempSettings({...tempSettings, name: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" /></div>
+                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Documento (CNPJ/CPF)</label><input type="text" value={tempSettings.document} onChange={e => setTempSettings({...tempSettings, document: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-mono" /></div>
+                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Telefone SAC</label><input type="text" value={tempSettings.phone} onChange={e => setTempSettings({...tempSettings, phone: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" /></div>
+                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Endereço Completo</label><textarea rows={3} value={tempSettings.address} onChange={e => setTempSettings({...tempSettings, address: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 resize-none font-medium" /></div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Novo Pedido (Simplificado para B2B) */}
+        {view === 'create-order' && (
+          <div className="space-y-8 animate-in fade-in duration-300">
+            <header className="flex items-center gap-4"><button onClick={() => setView('dashboard')} className="p-2 hover:bg-white rounded-full transition-colors"><ArrowLeft /></button><h2 className="text-2xl font-black">Lançar Nova Venda</h2></header>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+               <div className="lg:col-span-2 space-y-6">
+                  <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><h3 className="font-bold mb-4">1. Identificar Cliente</h3><select value={newOrderCustomer} onChange={e => setNewOrderCustomer(e.target.value)} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold transition-all"><option value="">Clique para selecionar um parceiro...</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+                  <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><h3 className="font-bold mb-4">2. Selecionar Itens</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-2 scrollbar-thin">
+                      {products.map(p => (
+                        <div key={p.id} onClick={() => {
+                          if(p.stock <= 0) return alert("Sem estoque disponível!");
+                          const existing = newOrderItems.find(i => i.productId === p.id);
+                          if(existing) {
+                             setNewOrderItems(newOrderItems.map(i => i.productId === p.id ? { ...i, quantity: i.quantity + 1, total: (i.quantity+1)*i.price } : i));
+                          } else {
+                             setNewOrderItems([...newOrderItems, { productId: p.id, name: p.name, quantity: 1, price: p.price, total: p.price }]);
+                          }
+                        }} className={`p-4 border border-slate-100 rounded-2xl cursor-pointer hover:bg-emerald-50 transition-all flex justify-between items-center group active:scale-95 ${p.stock <= 0 ? 'opacity-40 grayscale pointer-events-none' : ''}`}>
+                          <div><p className="font-black text-sm text-slate-700">{p.name}</p><p className="text-xs text-emerald-600 font-bold">R$ {p.price.toFixed(2)}</p></div>
+                          <Plus size={18} className="text-slate-300 group-hover:text-emerald-600" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm"><h3 className="font-bold mb-4">3. Forma de Pagamento</h3>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      {Object.values(PaymentMethod).map(m => (<button key={m} onClick={() => setNewOrderPayment(m)} className={`p-4 rounded-2xl font-black text-xs uppercase border-2 transition-all ${newOrderPayment === m ? 'border-emerald-600 bg-emerald-50 text-emerald-700 shadow-lg' : 'border-slate-100 text-slate-400'}`}>{m}</button>))}
+                    </div>
+                  </div>
+               </div>
+               <div className="bg-white p-8 rounded-[2.5rem] border border-emerald-100 shadow-2xl h-fit sticky top-10">
+                  <h3 className="font-black text-slate-800 text-sm uppercase tracking-widest mb-6">Resumo do Carrinho</h3>
+                  <div className="space-y-4 mb-8 max-h-80 overflow-y-auto scrollbar-thin">
+                    {newOrderItems.map((item, idx) => (
+                      <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-2xl border border-slate-100">
+                         <div className="flex-1 min-w-0 pr-4"><p className="text-xs font-bold truncate text-slate-800">{item.name}</p><p className="text-[10px] text-slate-400 font-black">R$ {item.price.toFixed(2)}</p></div>
+                         <div className="flex items-center gap-2"><button onClick={() => setNewOrderItems(newOrderItems.map(i => i.productId === item.productId ? { ...i, quantity: Math.max(0, i.quantity - 1), total: Math.max(0, i.quantity-1)*i.price } : i).filter(i => i.quantity > 0))} className="p-1 hover:bg-slate-200 rounded-lg"><Minus size={14} /></button><span className="text-xs font-black w-4 text-center">{item.quantity}</span><button onClick={() => setNewOrderItems(newOrderItems.map(i => i.productId === item.productId ? { ...i, quantity: i.quantity + 1, total: (i.quantity+1)*i.price } : i))} className="p-1 hover:bg-slate-200 rounded-lg"><Plus size={14} /></button></div>
+                         <div className="font-black text-xs text-slate-900 ml-4">R${item.total.toFixed(2)}</div>
+                      </div>
+                    ))}
+                    {newOrderItems.length === 0 && <p className="text-center py-10 text-slate-300 italic text-xs">Venda vazia</p>}
+                  </div>
+                  <div className="border-t border-slate-100 pt-6 space-y-4">
+                     <div className="flex justify-between items-center"><span className="text-2xl font-black text-slate-900">Total</span><span className="text-3xl font-black text-emerald-600 font-mono tracking-tighter">R$ {newOrderItems.reduce((acc, i) => acc + i.total, 0).toFixed(2)}</span></div>
+                     <button onClick={handleSaveOrder} disabled={!newOrderCustomer || !newOrderPayment || newOrderItems.length === 0} className="w-full bg-emerald-600 text-white font-black py-5 rounded-[1.5rem] shadow-xl shadow-emerald-600/20 hover:bg-emerald-700 disabled:opacity-30 disabled:grayscale transition-all uppercase tracking-widest text-sm active:scale-95">Gerar Pedido</button>
                   </div>
                </div>
             </div>
           </div>
         )}
 
-        {/* ... (Os outros componentes como inventory, customers e products permanecem funcionais conforme estruturado anteriormente) */}
       </main>
 
-      {/* Modais de Cadastro */}
+      {/* Modais de Cadastro Rápido */}
       <Modal isOpen={isCustomerModalOpen} onClose={() => setIsCustomerModalOpen(false)} title="Novo Cliente">
         <form onSubmit={handleSaveCustomer} className="space-y-4">
-          <input required placeholder="Razão Social / Nome" value={tempCustomer.name || ''} onChange={e => setTempCustomer({...tempCustomer, name: e.target.value})} className="w-full p-4 bg-slate-50 border rounded-2xl outline-none" />
-          <input required placeholder="WhatsApp" value={tempCustomer.phone || ''} onChange={e => setTempCustomer({...tempCustomer, phone: e.target.value})} className="w-full p-4 bg-slate-50 border rounded-2xl outline-none" />
-          <input placeholder="Endereço" value={tempCustomer.address || ''} onChange={e => setTempCustomer({...tempCustomer, address: e.target.value})} className="w-full p-4 bg-slate-50 border rounded-2xl outline-none" />
-          <button type="submit" className="w-full bg-emerald-600 text-white font-black py-4 rounded-2xl hover:bg-emerald-700 shadow-lg uppercase tracking-widest text-xs">Registrar</button>
+          <input required placeholder="Nome / Razão Social" value={tempCustomer.name || ''} onChange={e => setTempCustomer({...tempCustomer, name: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" />
+          <input required placeholder="WhatsApp" value={tempCustomer.phone || ''} onChange={e => setTempCustomer({...tempCustomer, phone: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" />
+          <input placeholder="Endereço" value={tempCustomer.address || ''} onChange={e => setTempCustomer({...tempCustomer, address: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500" />
+          <button type="submit" className="w-full bg-emerald-600 text-white font-black py-4 rounded-2xl hover:bg-emerald-700 shadow-lg uppercase tracking-widest text-xs">Salvar Parceiro</button>
         </form>
       </Modal>
 
-      <Modal isOpen={isProductModalOpen} onClose={() => setIsProductModalOpen(false)} title="Novo Produto">
+      <Modal isOpen={isProductModalOpen} onClose={() => setIsProductModalOpen(false)} title="Novo SKU">
         <form onSubmit={handleSaveProduct} className="space-y-4">
-          <input required placeholder="Nome do Produto" value={tempProduct.name || ''} onChange={e => setTempProduct({...tempProduct, name: e.target.value})} className="w-full p-4 bg-slate-50 border rounded-2xl outline-none" />
+          <input required placeholder="Nome Comercial do Produto" value={tempProduct.name || ''} onChange={e => setTempProduct({...tempProduct, name: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" />
           <div className="grid grid-cols-2 gap-4">
-            <input required placeholder="Preço" type="number" step="0.01" value={tempProduct.price || ''} onChange={e => setTempProduct({...tempProduct, price: Number(e.target.value)})} className="p-4 bg-slate-50 border rounded-2xl outline-none" />
-            <input placeholder="Estoque Inicial" type="number" value={tempProduct.stock || ''} onChange={e => setTempProduct({...tempProduct, stock: Number(e.target.value)})} className="p-4 bg-slate-50 border rounded-2xl outline-none" />
+            <input required placeholder="Preço (R$)" type="number" step="0.01" value={tempProduct.price || ''} onChange={e => setTempProduct({...tempProduct, price: Number(e.target.value)})} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none" />
+            <input placeholder="Estoque Inic." type="number" value={tempProduct.stock || ''} onChange={e => setTempProduct({...tempProduct, stock: Number(e.target.value)})} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none" />
           </div>
-          <button type="submit" className="w-full bg-emerald-600 text-white font-black py-4 rounded-2xl hover:bg-emerald-700 shadow-lg uppercase tracking-widest text-xs">Cadastrar</button>
+          <button type="submit" className="w-full bg-emerald-600 text-white font-black py-4 rounded-2xl hover:bg-emerald-700 shadow-lg uppercase tracking-widest text-xs">Cadastrar Produto</button>
         </form>
       </Modal>
+
     </div>
   );
 };
