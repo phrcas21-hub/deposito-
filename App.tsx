@@ -321,6 +321,14 @@ const App: React.FC = () => {
     setToastMessage('Ajustes da empresa salvos com sucesso!');
   };
 
+  const handleUpdateStatus = (newStatus: OrderStatus) => {
+    if (!selectedOrderId) return;
+    setOrders(prev => prev.map(o => 
+      o.id === selectedOrderId ? { ...o, status: newStatus } : o
+    ));
+    setToastMessage(`Status atualizado para: ${newStatus}`);
+  };
+
   const filteredOrders = useMemo(() => {
     return orders.filter(o => {
       const customer = customers.find(c => c.id === o.customerId);
@@ -443,7 +451,21 @@ const App: React.FC = () => {
         {view === 'order-detail' && selectedOrder && (
           <div className="max-w-4xl mx-auto space-y-8 animate-in zoom-in-95 duration-300">
             <header className="flex justify-between items-center no-print flex-wrap gap-4">
-               <button onClick={() => setView('orders')} className="p-2 hover:bg-white rounded-full transition-colors flex items-center gap-2 font-bold"><ArrowLeft /> Voltar</button>
+               <div className="flex items-center gap-4">
+                 <button onClick={() => setView('orders')} className="p-2 hover:bg-white rounded-full transition-colors flex items-center gap-2 font-bold"><ArrowLeft /> Voltar</button>
+                 <div className="flex items-center gap-2 bg-white px-3 py-2 rounded-2xl border border-slate-200 shadow-sm">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Status</span>
+                    <select 
+                      value={selectedOrder.status} 
+                      onChange={(e) => handleUpdateStatus(e.target.value as OrderStatus)}
+                      className="bg-transparent font-bold text-sm outline-none cursor-pointer text-slate-700"
+                    >
+                      {Object.values(OrderStatus).map(s => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                 </div>
+               </div>
                <div className="flex gap-2">
                  <button onClick={handlePrintDirect} className="bg-slate-900 text-white px-6 py-3 rounded-2xl font-bold flex items-center gap-2 shadow-xl hover:bg-black active:scale-95"><Printer size={18} /> Imprimir</button>
                  <button onClick={() => handleDownloadPDF(selectedOrder)} className="bg-white border border-slate-200 px-6 py-3 rounded-2xl font-bold flex items-center gap-2 hover:bg-slate-50 active:scale-95"><FileDown size={18} /> PDF</button>
