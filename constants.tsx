@@ -13,5 +13,6 @@ export const INITIAL_COMPANY_SETTINGS = {
   name: 'MASTER DISTRIBUIDORA LTDA',
   phone: '(11) 98765-4321',
   address: 'Rua das Palmeiras, 123 - Centro, São Paulo - SP',
-  document: '12.345.678/0001-99'
+  document: '12.345.678/0001-99',
+  cashierPassword: ''
 };
