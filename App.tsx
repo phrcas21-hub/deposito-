@@ -2,6 +2,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   LayoutDashboard, 
+  Lock,
+  LogOut,
+  Shield,
+  Truck,
+  Monitor,
   Users, 
   Package, 
   ShoppingCart, 
@@ -62,7 +67,9 @@ const STORAGE_KEYS = {
   CUSTOMERS: 'dist_customers_v2',
   PRODUCTS: 'dist_products_v2',
   ORDERS: 'dist_orders_v2',
-  SETTINGS: 'dist_settings_v2'
+  SETTINGS: 'dist_settings_v2',
+  USER_ROLE: 'dist_user_role_v2',
+  ADMIN_PASSWORD: 'dist_admin_password_v2'
 };
 
 const load = <T,>(key: string, defaultValue: T): T => {
@@ -142,6 +149,14 @@ const App: React.FC = () => {
   const [settings, setSettings] = useState<CompanySettings>(() => load(STORAGE_KEYS.SETTINGS, INITIAL_COMPANY_SETTINGS));
   const [tempSettings, setTempSettings] = useState<CompanySettings>(settings);
   
+  // Autenticação
+  const [userRole, setUserRole] = useState<'admin' | 'cashier' | 'delivery' | null>(() => load(STORAGE_KEYS.USER_ROLE, null));
+  const [adminPassword, setAdminPassword] = useState<string>(() => load(STORAGE_KEYS.ADMIN_PASSWORD, '123456'));
+  const [tempAdminPassword, setTempAdminPassword] = useState<string>(adminPassword);
+  const [showAdminPasswordPrompt, setShowAdminPasswordPrompt] = useState(false);
+  const [adminPasswordInput, setAdminPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  
   // Modais
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -155,6 +170,8 @@ const App: React.FC = () => {
   useEffect(() => save(STORAGE_KEYS.PRODUCTS, products), [products]);
   useEffect(() => save(STORAGE_KEYS.ORDERS, orders), [orders]);
   useEffect(() => save(STORAGE_KEYS.SETTINGS, settings), [settings]);
+  useEffect(() => save(STORAGE_KEYS.USER_ROLE, userRole), [userRole]);
+  useEffect(() => save(STORAGE_KEYS.ADMIN_PASSWORD, adminPassword), [adminPassword]);
 
   // Criação de Pedido
   const [newOrderCustomer, setNewOrderCustomer] = useState<string>('');
@@ -317,7 +334,12 @@ const App: React.FC = () => {
   };
 
   const handleSaveSettings = () => {
+    if (tempAdminPassword.length < 6) {
+      setToastMessage('A senha do administrador deve ter pelo menos 6 caracteres.');
+      return;
+    }
     setSettings(tempSettings);
+    setAdminPassword(tempAdminPassword);
     setToastMessage('Ajustes da empresa salvos com sucesso!');
   };
 
@@ -335,6 +357,101 @@ const App: React.FC = () => {
   const currentCustomer = customers.find(c => c.id === selectedCustomerId);
   const selectedProduct = products.find(p => p.id === selectedProductId);
 
+  const handleLogin = (role: 'admin' | 'cashier' | 'delivery') => {
+    if (role === 'admin') {
+      setShowAdminPasswordPrompt(true);
+      return;
+    }
+    setUserRole(role);
+    if (role === 'delivery') {
+      setView('orders');
+    } else {
+      setView('dashboard');
+    }
+  };
+
+  const handleAdminPasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adminPasswordInput === adminPassword) {
+      setUserRole('admin');
+      setView('dashboard');
+      setShowAdminPasswordPrompt(false);
+      setAdminPasswordInput('');
+      setPasswordError('');
+    } else {
+      setPasswordError('Senha incorreta.');
+    }
+  };
+
+  const handleUpdateOrderStatus = (orderId: string, newStatus: OrderStatus) => {
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o));
+    setToastMessage(`Status atualizado com sucesso!`);
+  };
+
+  const handleLogout = () => {
+    setUserRole(null);
+    setView('dashboard');
+  };
+
+  if (!userRole) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        {showAdminPasswordPrompt && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm no-print">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 animate-in zoom-in-95 duration-200">
+              <h2 className="text-2xl font-black mb-4">Senha do Administrador</h2>
+              <form onSubmit={handleAdminPasswordSubmit}>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-bold text-slate-700 mb-2">Digite a senha</label>
+                    <input
+                      type="password"
+                      autoFocus
+                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500"
+                      value={adminPasswordInput}
+                      onChange={e => setAdminPasswordInput(e.target.value)}
+                    />
+                    {passwordError && <p className="text-rose-500 text-sm font-bold mt-2">{passwordError}</p>}
+                  </div>
+                  <div className="flex gap-3 justify-end mt-8">
+                    <button type="button" onClick={() => {setShowAdminPasswordPrompt(false); setAdminPasswordInput(''); setPasswordError('');}} className="px-6 py-3 font-bold text-slate-500 hover:bg-slate-100 rounded-xl transition-colors">Cancelar</button>
+                    <button type="submit" className="bg-slate-900 text-white px-6 py-3 rounded-xl font-bold hover:bg-black transition-colors">Acessar</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+        <div className="max-w-4xl w-full space-y-8 animate-in fade-in duration-500">
+          <div className="text-center space-y-2">
+            <div className="bg-slate-900 w-20 h-20 rounded-3xl flex items-center justify-center mx-auto shadow-2xl mb-6">
+              <Lock size={40} className="text-emerald-400" />
+            </div>
+            <h1 className="text-4xl font-black tracking-tighter text-slate-900">Acesso ao Sistema</h1>
+            <p className="text-slate-500 font-medium">Selecione seu perfil para continuar</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-12">
+            <button onClick={() => handleLogin('cashier')} className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-emerald-200 transition-all group flex flex-col items-center text-center">
+              <div className="bg-emerald-50 p-5 rounded-2xl text-emerald-600 mb-6 group-hover:scale-110 group-hover:bg-emerald-100 transition-all"><Monitor size={36} /></div>
+              <h3 className="text-xl font-black text-slate-800 mb-2">Operador de Caixa</h3>
+              <p className="text-sm text-slate-500">Frente de caixa, pedidos e catálogo</p>
+            </button>
+            <button onClick={() => handleLogin('delivery')} className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-amber-200 transition-all group flex flex-col items-center text-center">
+              <div className="bg-amber-50 p-5 rounded-2xl text-amber-600 mb-6 group-hover:scale-110 group-hover:bg-amber-100 transition-all"><Truck size={36} /></div>
+              <h3 className="text-xl font-black text-slate-800 mb-2">Entregador</h3>
+              <p className="text-sm text-slate-500">Gestão de entregas e rotas</p>
+            </button>
+            <button onClick={() => handleLogin('admin')} className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-indigo-200 transition-all group flex flex-col items-center text-center">
+              <div className="bg-indigo-50 p-5 rounded-2xl text-indigo-600 mb-6 group-hover:scale-110 group-hover:bg-indigo-100 transition-all"><Shield size={36} /></div>
+              <h3 className="text-xl font-black text-slate-800 mb-2">Administrador</h3>
+              <p className="text-sm text-slate-500">Acesso total e financeiro</p>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 text-slate-900">
       {toastMessage && <Toast message={toastMessage} onClose={() => setToastMessage(null)} />}
@@ -346,15 +463,26 @@ const App: React.FC = () => {
           <h1 className="text-xl font-black tracking-tighter">DistribuMaster</h1>
         </div>
         <nav className="p-4 space-y-1 flex-1 overflow-y-auto">
-          <button onClick={() => setView('dashboard')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'dashboard' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><LayoutDashboard size={20} /> Painel</button>
-          <button onClick={() => setView('finance')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'finance' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><DollarSign size={20} /> Financeiro</button>
+          {userRole !== 'delivery' && (
+            <button onClick={() => setView('dashboard')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'dashboard' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><LayoutDashboard size={20} /> Painel</button>
+          )}
+          {userRole === 'admin' && (
+            <button onClick={() => setView('finance')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'finance' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><DollarSign size={20} /> Financeiro</button>
+          )}
           <button onClick={() => setView('orders')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${['orders', 'order-detail'].includes(view) ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Receipt size={20} /> Pedidos & Recibos</button>
-          <button onClick={() => setView('inventory')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'inventory' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><ClipboardList size={20} /> Estoque</button>
-          <button onClick={() => setView('products')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${['products', 'product-detail'].includes(view) ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Package size={20} /> Catálogo</button>
-          <button onClick={() => setView('customers')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${['customers', 'customer-detail'].includes(view) ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Users size={20} /> Clientes</button>
+          {userRole !== 'delivery' && (
+            <>
+              <button onClick={() => setView('inventory')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'inventory' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><ClipboardList size={20} /> Estoque</button>
+              <button onClick={() => setView('products')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${['products', 'product-detail'].includes(view) ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Package size={20} /> Catálogo</button>
+              <button onClick={() => setView('customers')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${['customers', 'customer-detail'].includes(view) ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Users size={20} /> Clientes</button>
+            </>
+          )}
         </nav>
-        <div className="p-4 border-t border-slate-800">
-          <button onClick={() => {setView('settings'); setTempSettings(settings);}} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'settings' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Settings size={20} /> Ajustes</button>
+        <div className="p-4 border-t border-slate-800 space-y-2">
+          {userRole === 'admin' && (
+            <button onClick={() => {setView('settings'); setTempSettings(settings);}} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'settings' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Settings size={20} /> Ajustes</button>
+          )}
+          <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-all"><LogOut size={20} /> Sair</button>
         </div>
       </aside>
 
@@ -430,7 +558,21 @@ const App: React.FC = () => {
                       <td className="p-5 font-bold">{customers.find(c => c.id === order.customerId)?.name}</td>
                       <td className="p-5 font-black font-mono">R$ {order.total.toFixed(2)}</td>
                       <td className="p-5 text-center"><span className="text-[9px] font-black bg-slate-200 px-2 py-1 rounded uppercase">{order.paymentMethod}</span></td>
-                      <td className="p-5"><Badge status={order.status} /></td>
+                      <td className="p-5">
+                        <select
+                          className={`text-xs font-semibold rounded-full px-2 py-1 outline-none cursor-pointer border ${STATUS_COLORS[order.status]}`}
+                          value={order.status}
+                          onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value as OrderStatus)}
+                        >
+                          {Object.values(OrderStatus).map(status => {
+                            if (userRole === 'delivery' && status !== OrderStatus.DELIVERED && status !== order.status) return null;
+                            if (userRole === 'cashier' && status === OrderStatus.DELIVERED && status !== order.status) return null;
+                            return (
+                              <option key={status} value={status} className="bg-white text-slate-900">{status}</option>
+                            );
+                          })}
+                        </select>
+                      </td>
                       <td className="p-5 text-right"><button onClick={() => {setSelectedOrderId(order.id); setView('order-detail');}} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 ml-auto hover:bg-black active:scale-95"><Receipt size={14} /> Detalhes / Recibo</button></td>
                     </tr>
                   ))}</tbody>
@@ -588,11 +730,22 @@ const App: React.FC = () => {
               <button onClick={handleSaveSettings} className="bg-emerald-600 text-white px-8 py-3 rounded-2xl flex items-center gap-2 font-bold shadow-xl hover:bg-emerald-700 transition-all active:scale-95"><Save size={20} /> Salvar Ajustes</button>
             </header>
             <div className="bg-white p-10 rounded-3xl border border-slate-100 shadow-sm space-y-6">
+              <h3 className="text-xl font-black tracking-tight mb-4">Informações da Empresa</h3>
               <div className="space-y-4">
                 <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Razão Social / Nome Fantasia</label><input type="text" value={tempSettings.name} onChange={e => setTempSettings({...tempSettings, name: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" /></div>
                 <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Documento (CNPJ/CPF)</label><input type="text" value={tempSettings.document} onChange={e => setTempSettings({...tempSettings, document: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-mono" /></div>
                 <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Telefone SAC</label><input type="text" value={tempSettings.phone} onChange={e => setTempSettings({...tempSettings, phone: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" /></div>
                 <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Endereço Completo</label><textarea rows={3} value={tempSettings.address} onChange={e => setTempSettings({...tempSettings, address: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 resize-none font-medium" /></div>
+              </div>
+            </div>
+            <div className="bg-white p-10 rounded-3xl border border-slate-100 shadow-sm space-y-6">
+              <h3 className="text-xl font-black tracking-tight mb-4 text-rose-600">Segurança</h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Senha do Administrador</label>
+                  <input type="password" value={tempAdminPassword} onChange={e => setTempAdminPassword(e.target.value)} placeholder="Nova senha (min. 6 caracteres)" className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-rose-500 font-bold" />
+                  <p className="text-xs text-slate-500 mt-2">Esta senha é exigida para acessar o painel de administrador e fazer ajustes no sistema.</p>
+                </div>
               </div>
             </div>
           </div>
