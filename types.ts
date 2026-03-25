@@ -61,6 +61,16 @@ export interface Order {
   total: number;
   notes?: string;
   createdAt: string;
+  isClosed?: boolean;
+}
+
+export interface DailyClosing {
+  id: string;
+  date: string;
+  totalRevenue: number;
+  ordersCount: number;
+  revenueByMethod: Record<string, number>;
+  closedAt: string;
 }
 
 export interface CompanySettings {
@@ -68,4 +78,5 @@ export interface CompanySettings {
   phone: string;
   address: string;
   document: string;
+  cashierPassword?: string;
 }

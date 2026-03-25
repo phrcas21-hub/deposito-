@@ -47,7 +47,8 @@ import {
   OrderItem, 
   CompanySettings,
   PaymentMethod,
-  StockMovement
+  StockMovement,
+  DailyClosing
 } from './types';
 import { 
   STATUS_COLORS, 
@@ -62,7 +63,8 @@ const STORAGE_KEYS = {
   CUSTOMERS: 'dist_customers_v2',
   PRODUCTS: 'dist_products_v2',
   ORDERS: 'dist_orders_v2',
-  SETTINGS: 'dist_settings_v2'
+  SETTINGS: 'dist_settings_v2',
+  CLOSINGS: 'dist_closings_v2'
 };
 
 const load = <T,>(key: string, defaultValue: T): T => {
@@ -120,7 +122,7 @@ const App: React.FC = () => {
   const receiptRef = useRef<HTMLDivElement>(null);
   
   // Navegação
-  const [view, setView] = useState<'dashboard' | 'customers' | 'products' | 'orders' | 'create-order' | 'order-detail' | 'settings' | 'inventory' | 'product-detail' | 'customer-detail' | 'finance'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'customers' | 'products' | 'orders' | 'create-order' | 'order-detail' | 'settings' | 'inventory' | 'product-detail' | 'customer-detail' | 'finance' | 'closings'>('dashboard');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -141,6 +143,7 @@ const App: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>(() => load(STORAGE_KEYS.ORDERS, []));
   const [settings, setSettings] = useState<CompanySettings>(() => load(STORAGE_KEYS.SETTINGS, INITIAL_COMPANY_SETTINGS));
   const [tempSettings, setTempSettings] = useState<CompanySettings>(settings);
+  const [closings, setClosings] = useState<DailyClosing[]>(() => load(STORAGE_KEYS.CLOSINGS, []));
   
   // Modais
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
@@ -155,6 +158,7 @@ const App: React.FC = () => {
   useEffect(() => save(STORAGE_KEYS.PRODUCTS, products), [products]);
   useEffect(() => save(STORAGE_KEYS.ORDERS, orders), [orders]);
   useEffect(() => save(STORAGE_KEYS.SETTINGS, settings), [settings]);
+  useEffect(() => save(STORAGE_KEYS.CLOSINGS, closings), [closings]);
 
   // Criação de Pedido
   const [newOrderCustomer, setNewOrderCustomer] = useState<string>('');
@@ -316,6 +320,42 @@ const App: React.FC = () => {
     }
   };
 
+  const handleCloseDay = () => {
+    const unclosedOrders = orders.filter(o => !o.isClosed && o.status !== OrderStatus.CANCELLED);
+    if (unclosedOrders.length === 0) {
+      setToastMessage('Nenhum pedido aberto para fechar hoje.');
+      return;
+    }
+
+    const totalRevenue = unclosedOrders.reduce((acc, o) => acc + o.total, 0);
+    const revenueByMethod: Record<string, number> = {};
+    Object.values(PaymentMethod).forEach(m => revenueByMethod[m] = 0);
+    
+    unclosedOrders.forEach(o => {
+      revenueByMethod[o.paymentMethod] = (revenueByMethod[o.paymentMethod] || 0) + o.total;
+    });
+
+    const newClosing: DailyClosing = {
+      id: Math.random().toString(36).substr(2, 9),
+      date: new Date().toLocaleDateString('pt-BR'),
+      totalRevenue,
+      ordersCount: unclosedOrders.length,
+      revenueByMethod,
+      closedAt: new Date().toISOString()
+    };
+
+    setClosings([newClosing, ...closings]);
+    
+    setOrders(orders.map(o => {
+      if (!o.isClosed && o.status !== OrderStatus.CANCELLED) {
+        return { ...o, isClosed: true, status: OrderStatus.DELIVERED };
+      }
+      return o;
+    }));
+
+    setToastMessage('Caixa fechado com sucesso!');
+  };
+
   const handleSaveSettings = () => {
     setSettings(tempSettings);
     setToastMessage('Ajustes da empresa salvos com sucesso!');
@@ -348,6 +388,7 @@ const App: React.FC = () => {
         <nav className="p-4 space-y-1 flex-1 overflow-y-auto">
           <button onClick={() => setView('dashboard')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'dashboard' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><LayoutDashboard size={20} /> Painel</button>
           <button onClick={() => setView('finance')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'finance' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><DollarSign size={20} /> Financeiro</button>
+          <button onClick={() => setView('closings')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'closings' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Calendar size={20} /> Fechamento</button>
           <button onClick={() => setView('orders')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${['orders', 'order-detail'].includes(view) ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Receipt size={20} /> Pedidos & Recibos</button>
           <button onClick={() => setView('inventory')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${view === 'inventory' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><ClipboardList size={20} /> Estoque</button>
           <button onClick={() => setView('products')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${['products', 'product-detail'].includes(view) ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-800'}`}><Package size={20} /> Catálogo</button>
@@ -410,6 +451,46 @@ const App: React.FC = () => {
                   </div>
                 ))}</div>
               </section>
+            </div>
+          </div>
+        )}
+
+        {/* Fechamento Diário */}
+        {view === 'closings' && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <header className="flex justify-between items-center">
+              <div><h2 className="text-3xl font-black tracking-tight">Fechamento Diário</h2><p className="text-slate-500">Controle de caixa e histórico de fechamentos</p></div>
+              <button onClick={handleCloseDay} className="bg-emerald-600 text-white px-8 py-3 rounded-2xl flex items-center gap-2 font-bold shadow-xl hover:bg-emerald-700 transition-all active:scale-95"><Banknote size={20} /> Fechar Caixa</button>
+            </header>
+
+            <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm mb-8">
+               <h3 className="font-bold text-lg mb-4 text-slate-800">Status Atual (Em Aberto)</h3>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                 <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100"><p className="text-slate-500 text-xs font-bold uppercase tracking-widest mb-1">Pedidos a Fechar</p><h3 className="text-2xl font-black">{orders.filter(o => !o.isClosed && o.status !== OrderStatus.CANCELLED).length}</h3></div>
+                 <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100"><p className="text-slate-500 text-xs font-bold uppercase tracking-widest mb-1">Total a Fechar</p><h3 className="text-2xl font-black text-emerald-600">R$ {orders.filter(o => !o.isClosed && o.status !== OrderStatus.CANCELLED).reduce((acc, o) => acc + o.total, 0).toFixed(2)}</h3></div>
+               </div>
+            </div>
+
+            <h3 className="font-bold text-xl text-slate-800">Histórico de Fechamentos</h3>
+            <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+               <table className="w-full text-left">
+                  <thead className="bg-slate-50 border-b border-slate-100"><tr className="text-[10px] uppercase font-black text-slate-400 tracking-widest"><th className="p-5">Data</th><th className="p-5 text-center">Pedidos</th><th className="p-5 text-right">Total (R$)</th><th className="p-5 text-right">Detalhes</th></tr></thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {closings.length === 0 ? <tr><td colSpan={4} className="p-10 text-center text-slate-400 italic font-medium">Nenhum fechamento registrado.</td></tr> : closings.map(closing => (
+                    <tr key={closing.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="p-5 font-bold">{closing.date} <span className="text-[10px] text-slate-400 block">{new Date(closing.closedAt).toLocaleTimeString('pt-BR')}</span></td>
+                      <td className="p-5 text-center font-black">{closing.ordersCount}</td>
+                      <td className="p-5 text-right font-black text-emerald-600">R$ {closing.totalRevenue.toFixed(2)}</td>
+                      <td className="p-5 text-right text-xs text-slate-500">
+                        <div className="flex flex-col items-end gap-1">
+                          {Object.entries(closing.revenueByMethod).filter(([_, v]) => v > 0).map(([method, value]) => (
+                            <span key={method} className="bg-slate-100 px-2 py-0.5 rounded text-[10px] uppercase font-bold">{method}: R$ {value.toFixed(2)}</span>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}</tbody>
+               </table>
             </div>
           </div>
         )}
@@ -593,6 +674,7 @@ const App: React.FC = () => {
                 <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Documento (CNPJ/CPF)</label><input type="text" value={tempSettings.document} onChange={e => setTempSettings({...tempSettings, document: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-mono" /></div>
                 <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Telefone SAC</label><input type="text" value={tempSettings.phone} onChange={e => setTempSettings({...tempSettings, phone: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" /></div>
                 <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Endereço Completo</label><textarea rows={3} value={tempSettings.address} onChange={e => setTempSettings({...tempSettings, address: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 resize-none font-medium" /></div>
+                <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Senha do Operador de Caixa</label><input type="password" value={tempSettings.cashierPassword || ''} onChange={e => setTempSettings({...tempSettings, cashierPassword: e.target.value})} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold" placeholder="Deixe em branco para não usar senha" /></div>
               </div>
             </div>
           </div>
